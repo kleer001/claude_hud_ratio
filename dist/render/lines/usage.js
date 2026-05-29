@@ -4,7 +4,14 @@ import { critical, label, getQuotaColor, quotaBar, RESET } from '../colors.js';
 import { getAdaptiveBarWidth } from '../../utils/terminal.js';
 const FIVE_HOUR_MS = 5 * 60 * 60 * 1000;
 const SEVEN_DAY_MS = 7 * 24 * 60 * 60 * 1000;
-// Palette A — Stoplight (256-color, dark shades for light bg)
+// Suppress the ratio for the first slice of a window: elapsed time is the
+// denominator, so near zero it makes the ratio explode meaninglessly.
+const MIN_ELAPSED_FRACTION = 0.02; // ~6 min into a 5h window
+// Cap so the rendered ratio stays one digit (pairs with toFixed(1) -> "9.9×").
+const MAX_PACE = 9.9;
+// Stoplight scale: the first band whose threshold the ratio is under wins; a
+// ratio at/above the last threshold falls through to PACE_DANGER.
+// 256-color, dark shades tuned for a light background.
 const PACE_BANDS = [
     [0.5, '\x1b[38;5;28m'],
     [0.85, '\x1b[38;5;64m'],
@@ -18,9 +25,9 @@ function computePace(percent, resetAt, windowMs) {
         return null;
     const remaining = resetAt.getTime() - Date.now();
     const elapsedFraction = (windowMs - remaining) / windowMs;
-    if (elapsedFraction <= 0.02)
+    if (elapsedFraction <= MIN_ELAPSED_FRACTION)
         return null;
-    return Math.min((percent / 100) / elapsedFraction, 9.9);
+    return Math.min((percent / 100) / elapsedFraction, MAX_PACE);
 }
 function paceColor(ratio) {
     for (const [threshold, ansi] of PACE_BANDS) {
